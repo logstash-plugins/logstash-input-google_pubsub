@@ -192,6 +192,8 @@ This plugin supports the following configuration options plus the <<plugins-{typ
 | <<plugins-{type}s-{plugin}-topic>> |<<string,string>>|Yes
 | <<plugins-{type}s-{plugin}-include_metadata>> |<<boolean,boolean>>|No
 | <<plugins-{type}s-{plugin}-create_subscription>> |<<boolean,boolean>>|No
+| <<plugins-{type}s-{plugin}-endpoint>> |<<string,string>>|No
+| <<plugins-{type}s-{plugin}-universe_domain>> |<<string,string>>|No
 |=======================================================================
 
 Also see <<plugins-{type}s-{plugin}-common-options>> for a list of options supported by all
@@ -268,6 +270,27 @@ added[1.2.0]
 If true, the plugin will try to create the subscription before publishing.
 Note: this requires additional permissions to be granted to the client and is _not_
 recommended for most use-cases.
+
+[id="plugins-{type}s-{plugin}-endpoint"]
+===== `endpoint`
+
+  * Value type is <<string,string>>
+  * There is no default value for this setting.
+
+Optional custom Google Cloud Pub/Sub gRPC API endpoint (for example, a regional endpoint
+such as `europe-west1-pubsub.googleapis.com:443` or a Private Service Connect endpoint).
+If omitted, the client derives the endpoint from `universe_domain` (defaulting to
+`pubsub.googleapis.com:443`).
+
+[id="plugins-{type}s-{plugin}-universe_domain"]
+===== `universe_domain`
+
+  * Value type is <<string,string>>
+  * There is no default value for this setting.
+
+Optional Google Cloud universe domain (for example, `googleapis.com` or an alternate
+Google Cloud universe domain). If omitted, the client uses the `GOOGLE_CLOUD_UNIVERSE_DOMAIN`
+environment variable or defaults to `googleapis.com`.
 
 [id="plugins-{type}s-{plugin}-common-options"]
 include::{include_path}/{type}.asciidoc[]
