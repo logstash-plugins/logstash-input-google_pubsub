@@ -221,6 +221,16 @@ class LogStash::Inputs::GooglePubSub < LogStash::Inputs::Base
   # recommended for most use-cases.
   config :create_subscription, :validate => :boolean, :required => false, :default => false
 
+  # Optional custom Google Cloud Pub/Sub gRPC API endpoint (for example, a regional endpoint
+  # such as `europe-west1-pubsub.googleapis.com:443` or a Private Service Connect endpoint).
+  # If omitted, the client derives the endpoint from `universe_domain` (default: `pubsub.googleapis.com:443`).
+  config :endpoint, :validate => :string, :required => false
+
+  # Optional Google Cloud universe domain (for example, `googleapis.com` or an alternate
+  # Google Cloud universe domain). If omitted, the client uses the `GOOGLE_CLOUD_UNIVERSE_DOMAIN`
+  # environment variable or defaults to `googleapis.com`.
+  config :universe_domain, :validate => :string, :required => false
+
   # If undefined, Logstash will complain, even if codec is unused.
   default :codec, "plain"
 
@@ -255,11 +265,13 @@ class LogStash::Inputs::GooglePubSub < LogStash::Inputs::Base
     # Attempt to create the subscription
     if @create_subscription
       @logger.debug("Creating subscription #{@subscription_id}")
-      subscriptionAdminClient = SubscriptionAdminClient.create
+      subscriptionAdminClient = SubscriptionAdminClient.create(build_subscription_admin_settings)
       begin
         subscriptionAdminClient.createSubscription(@subscription_name, @topic_name, PushConfig.getDefaultInstance(), 0)
       rescue
         @logger.info("Subscription already exists")
+      ensure
+        subscriptionAdminClient.close()
       end
     end
 
@@ -278,6 +290,21 @@ class LogStash::Inputs::GooglePubSub < LogStash::Inputs::Base
       @logger.error("#{failure}")
       raise failure
     end
+    @subscriber = build_subscriber_builder(handler).build()
+    @subscriber.addListener(listener, MoreExecutors.directExecutor())
+    @subscriber.startAsync()
+    @subscriber.awaitTerminated()
+  end
+
+  def build_subscription_admin_settings
+    settings_builder = SubscriptionAdminSettings.newBuilder()
+    settings_builder.setCredentialsProvider(@credentialsProvider) if @credentialsProvider
+    settings_builder.setEndpoint(@endpoint) unless @endpoint.nil? || @endpoint.empty?
+    settings_builder.setUniverseDomain(@universe_domain) unless @universe_domain.nil? || @universe_domain.empty?
+    settings_builder.build()
+  end
+
+  def build_subscriber_builder(handler)
     flowControlSettings = FlowControlSettings.newBuilder().setMaxOutstandingElementCount(@max_messages).build()
     executorProvider = InstantiatingExecutorProvider.newBuilder().setExecutorThreadCount(1).build()
     subscriberBuilder = Subscriber.newBuilder(@subscription_name, handler)
@@ -285,13 +312,10 @@ class LogStash::Inputs::GooglePubSub < LogStash::Inputs::Base
       .setExecutorProvider(executorProvider)
       .setParallelPullCount(1)
 
-    if @credentialsProvider
-      subscriberBuilder.setCredentialsProvider(@credentialsProvider)
-    end
-    @subscriber = subscriberBuilder.build()
-    @subscriber.addListener(listener, MoreExecutors.directExecutor())
-    @subscriber.startAsync()
-    @subscriber.awaitTerminated()
+    subscriberBuilder.setCredentialsProvider(@credentialsProvider) if @credentialsProvider
+    subscriberBuilder.setEndpoint(@endpoint) unless @endpoint.nil? || @endpoint.empty?
+    subscriberBuilder.setUniverseDomain(@universe_domain) unless @universe_domain.nil? || @universe_domain.empty?
+    subscriberBuilder
   end
 
   def extract_metadata(java_message)
